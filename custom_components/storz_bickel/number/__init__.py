@@ -87,6 +87,33 @@ NUMBERS: tuple[StorzBickelNumberEntityDescription, ...] = (
         value_fn=lambda state: state.boost_temperature,
         set_fn=lambda device, value: device.async_set_boost_temperature(value),
     ),
+    StorzBickelNumberEntityDescription(
+        key="superboost_temperature",
+        translation_key="superboost_temperature",
+        capability="superboost_temperature",
+        entity_category=EntityCategory.CONFIG,
+        native_min_value=0,
+        native_max_value=30,
+        native_step=1,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        icon="mdi:thermometer-chevron-up",
+        value_fn=lambda state: state.superboost_temperature,
+        set_fn=lambda device, value: device.async_set_superboost_temperature(value),
+    ),
+    StorzBickelNumberEntityDescription(
+        key="display_brightness_level",
+        translation_key="display_brightness_level",
+        capability="display_brightness_level",
+        entity_category=EntityCategory.CONFIG,
+        native_min_value=1,
+        native_max_value=9,
+        native_step=1,
+        icon="mdi:brightness-6",
+        value_fn=lambda state: state.display_brightness_level,
+        set_fn=lambda device, value: device.async_set_display_brightness_level(
+            int(value)
+        ),
+    ),
 )
 
 
