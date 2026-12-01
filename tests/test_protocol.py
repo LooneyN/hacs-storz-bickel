@@ -23,6 +23,7 @@ from custom_components.storz_bickel.api import (
 from custom_components.storz_bickel.api.devices.base import SBDevice
 from custom_components.storz_bickel.api.devices.crafty import CraftyDevice
 from custom_components.storz_bickel.api.devices.venty_veazy import (
+    VeazyDevice,
     VentyDevice,
     _build_frame,
 )
@@ -79,6 +80,7 @@ def _make[DeviceT: SBDevice](
         ("S&B VOLCANO H", [], DeviceType.VOLCANO),
         (None, [c.VOLCANO_SERVICE_DEVICE_STATE], DeviceType.VOLCANO),
         ("VENTY", [], DeviceType.VENTY),
+        ("S&B VY___NLB", [], DeviceType.VENTY),
         ("VEAZY", [], DeviceType.VEAZY),
         ("CRAFTY+", [], DeviceType.CRAFTY),
         (None, [c.CRAFTY_SERVICE_DATA], DeviceType.CRAFTY),
@@ -207,15 +209,134 @@ def test_venty_parse_status() -> None:
     device, _ = _make(VentyDevice)
     data = bytearray(20)
     data[0] = c.VENTY_CMD_STATUS
+    data[2], data[3] = 0x00, 0x80  # 0x8000 -> no live temperature
     data[4], data[5] = 0x3A, 0x07  # 1850 -> 185.0 C
+    data[6] = 10  # boost offset
+    data[7] = 5  # superboost offset
     data[8] = 80  # battery
-    data[11] = 1  # heater mode normal -> on
-    data[14] = c.VENTY_SETTING_VIBRATION
+    data[11] = c.VENTY_HEATER_MODE_BOOST
+    data[13] = 1  # charger connected
+    data[14] = (
+        c.VENTY_SETTING_SETPOINT_REACHED
+        | c.VENTY_SETTING_ECO_CHARGE
+        | c.VENTY_SETTING_BOOST_VISUALIZATION
+    )
     device._handle_notification(MagicMock(), data)
-    assert device.state.target_temperature == 185
-    assert device.state.battery_level == 80
-    assert device.state.heater_on is True
+    state = device.state
+    assert state.current_temperature is None
+    assert state.target_temperature == 185
+    assert state.boost_temperature == 10
+    assert state.superboost_temperature == 5
+    assert state.battery_level == 80
+    assert state.heater_on is True
+    assert state.heater_mode == "boost"
+    assert state.charging is True
+    assert state.setpoint_reached is True
+    assert state.eco_charge is True
+    assert state.eco_voltage is False
+    assert state.fahrenheit is False
+    # The boost visualization bit is not the vibration setting.
+    assert state.vibration is None
+
+
+def test_venty_parse_status_current_temperature() -> None:
+    device, _ = _make(VentyDevice)
+    data = bytearray(20)
+    data[0] = c.VENTY_CMD_STATUS
+    data[2], data[3] = 0x3A, 0x07  # 1850 -> 185.0 C
+    device._handle_notification(MagicMock(), data)
+    assert device.state.current_temperature == 185.0
+    assert device.state.heater_mode == "off"
+    assert device.state.heater_on is False
+
+
+def test_venty_parse_interface() -> None:
+    device, _ = _make(VentyDevice)
+    data = bytearray(c.VENTY_INTERFACE_FRAME_LEN)
+    data[0] = c.VENTY_CMD_INTERFACE
+    data[c.VENTY_INTERFACE_BRIGHTNESS] = 7
+    data[c.VENTY_INTERFACE_VIBRATION] = 1
+    device._handle_notification(MagicMock(), data)
+    assert device.state.display_brightness_level == 7
     assert device.state.vibration is True
+
+
+async def test_venty_poll_requests_status_and_interface() -> None:
+    device, client = _make(VentyDevice)
+    await device.async_poll()
+    commands = [payload[0] for _, payload in client.writes]
+    assert commands[:2] == [c.VENTY_CMD_STATUS, c.VENTY_CMD_INTERFACE]
+
+
+async def test_venty_set_vibration_frame() -> None:
+    device, client = _make(VentyDevice)
+    await device.async_set_vibration(on=True)
+    _, payload = client.writes[-1]
+    assert len(payload) == c.VENTY_INTERFACE_FRAME_LEN
+    assert payload[0] == c.VENTY_CMD_INTERFACE
+    assert payload[1] == c.VENTY_INTERFACE_WRITE_VIBRATION
+    assert payload[c.VENTY_INTERFACE_VIBRATION] == 1
+    assert device.state.vibration is True
+
+
+async def test_venty_set_display_brightness_frame_clamps() -> None:
+    device, client = _make(VentyDevice)
+    await device.async_set_display_brightness_level(12)
+    _, payload = client.writes[-1]
+    assert payload[0] == c.VENTY_CMD_INTERFACE
+    assert payload[1] == c.VENTY_INTERFACE_WRITE_BRIGHTNESS
+    assert payload[c.VENTY_INTERFACE_BRIGHTNESS] == c.VENTY_BRIGHTNESS_MAX
+
+
+async def test_venty_set_superboost_frame() -> None:
+    device, client = _make(VentyDevice)
+    await device.async_set_superboost_temperature(8)
+    _, payload = client.writes[-1]
+    assert payload[0] == c.VENTY_CMD_STATUS
+    assert payload[1] == c.VENTY_WRITE_SET_SUPERBOOST
+    assert payload[c.VENTY_STATUS_SUPERBOOST_TEMP] == 8
+
+
+@pytest.mark.parametrize(
+    ("mode", "value", "heater_on"),
+    [("off", 0, False), ("normal", 1, True), ("boost", 2, True), ("superboost", 3, True)],
+)
+async def test_venty_set_heater_mode_frame(
+    mode: str, value: int, heater_on: bool
+) -> None:
+    device, client = _make(VentyDevice)
+    await device.async_set_heater_mode(mode)
+    _, payload = client.writes[-1]
+    assert payload[0] == c.VENTY_CMD_STATUS
+    assert payload[1] == c.VENTY_WRITE_HEATER
+    assert payload[c.VENTY_STATUS_HEATER_MODE] == value
+    assert device.state.heater_mode == mode
+    assert device.state.heater_on is heater_on
+
+
+@pytest.mark.parametrize(
+    ("setter", "bit"),
+    [
+        ("async_set_eco_charge", c.VENTY_SETTING_ECO_CHARGE),
+        ("async_set_eco_voltage", c.VENTY_SETTING_ECO_VOLTAGE),
+        ("async_set_fahrenheit", c.VENTY_SETTING_UNIT_FAHRENHEIT),
+    ],
+)
+@pytest.mark.parametrize("on", [True, False])
+async def test_venty_settings_bit_frames(setter: str, bit: int, on: bool) -> None:
+    device, client = _make(VentyDevice)
+    await getattr(device, setter)(on=on)
+    _, payload = client.writes[-1]
+    assert payload[0] == c.VENTY_CMD_STATUS
+    assert payload[1] == c.VENTY_WRITE_SETTINGS
+    assert payload[c.VENTY_STATUS_SETTINGS] == (bit if on else 0)
+    assert payload[c.VENTY_STATUS_SETTINGS_MASK] == bit
+
+
+def test_display_brightness_is_venty_only() -> None:
+    assert VentyDevice.capabilities.display_brightness_level is True
+    assert VeazyDevice.capabilities.display_brightness_level is False
+    assert VeazyDevice.capabilities.heater_mode is True
 
 
 def test_venty_parse_extended_runtime() -> None:
