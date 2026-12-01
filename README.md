@@ -60,15 +60,18 @@ Compared to the original integration (v1.0.1):
 
 ### Tested on hardware
 
-On a Venty with firmware V01.11, Home Assistant 2026.11:
+On a Venty with firmware V01.11, Home Assistant 2026.11, every new entity was checked against the
+device — writes confirmed by reading the value back from the Venty:
 
-- **Read:** charging, temperature reached, heater mode (including switching to boost/superboost on
-  the device itself), superboost temperature, display brightness, eco settings, vibration.
-- **Write, confirmed by reading back from the device:** display brightness, superboost temperature,
-  eco charging, vibration.
-- **Not yet confirmed on hardware:** writing the heater mode and eco voltage (same command and
-  encoding as the tested writes), the charging sensor switching on, and auto-discovery via the
-  `S&B VY*` Bluetooth matcher. Reports welcome.
+- **Read:** charging (plugging the charger in), temperature reached, heater mode (including mode
+  changes made on the device itself), superboost temperature, display brightness, eco settings,
+  vibration.
+- **Write:** heater mode (off, normal, boost, superboost), display brightness, superboost
+  temperature, eco charging, eco voltage, vibration.
+- **Device behavior:** starting the heater straight into _boost_ from _off_ makes the Venty start in
+  _normal_; switch to boost once it is heating.
+- **Not yet confirmed:** auto-discovery via the `S&B VY*` Bluetooth matcher (manual setup works).
+  Reports welcome.
 
 The Venty's protocol is reverse-engineered: the new fields follow
 [`szv99/storz-bickel-ble`](https://github.com/szv99/storz-bickel-ble) and
@@ -178,5 +181,9 @@ interface settings) were cross-checked against
 
 Original integration by [Nicholas Redd (@nredd)](https://github.com/nredd); fork maintained by
 [@LooneyN](https://github.com/LooneyN).
+
+The changes in this fork were developed with the help of
+[Claude](https://claude.ai) (Anthropic), an AI assistant, and tested by the maintainer on real
+hardware. Commits made with Claude's help carry a `Co-Authored-By: Claude` trailer.
 
 This project is not affiliated with or endorsed by Storz & Bickel GmbH.
