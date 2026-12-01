@@ -301,6 +301,26 @@ class SBDevice(ABC):
         """Set the device's own on-screen temperature unit (Volcano, Venty/Veazy)."""
         raise self._unsupported("temperature_unit_display")
 
+    async def async_set_display_brightness_level(self, level: int) -> None:
+        """Set the display brightness as a device level (Venty: 1-9)."""
+        raise self._unsupported("display_brightness_level")
+
+    async def async_set_superboost_temperature(self, celsius: float) -> None:
+        """Set the superboost offset temperature (Venty/Veazy)."""
+        raise self._unsupported("superboost_temperature")
+
+    async def async_set_heater_mode(self, mode: str) -> None:
+        """Set the heater mode (off/normal/boost/superboost; Venty/Veazy)."""
+        raise self._unsupported("heater_mode")
+
+    async def async_set_eco_charge(self, *, on: bool) -> None:
+        """Toggle the eco charging mode (Venty/Veazy)."""
+        raise self._unsupported("eco_mode")
+
+    async def async_set_eco_voltage(self, *, on: bool) -> None:
+        """Toggle the eco voltage mode (Venty/Veazy)."""
+        raise self._unsupported("eco_mode")
+
     def _unsupported(self, feature: str) -> StorzBickelConnectionError:
         """Return an error describing an unsupported feature for this device."""
         return StorzBickelConnectionError(
