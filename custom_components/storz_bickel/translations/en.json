@@ -58,15 +58,30 @@
     "binary_sensor": {
       "heater": { "name": "Heating" },
       "pump": { "name": "Pump" },
-      "connection": { "name": "Connection" }
+      "connection": { "name": "Connection" },
+      "charging": { "name": "Charging" },
+      "setpoint_reached": { "name": "Temperature reached" }
     },
     "number": {
       "led_brightness": { "name": "Display brightness" },
       "auto_shutoff_minutes": { "name": "Auto shutoff timer" },
       "boost_temperature": { "name": "Boost temperature" },
+      "superboost_temperature": { "name": "Superboost temperature" },
+      "display_brightness_level": { "name": "Display brightness" },
       "pump_failsafe_seconds": { "name": "Pump failsafe window" },
       "pump_cooldown_seconds": { "name": "Pump cooldown duration" },
       "temp_step": { "name": "Temperature step" }
+    },
+    "select": {
+      "heater_mode": {
+        "name": "Heater mode",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "boost": "Boost",
+          "superboost": "Superboost"
+        }
+      }
     },
     "sensor": {
       "temperature": { "name": "Temperature" },
@@ -92,7 +107,9 @@
       "pump": { "name": "Pump" },
       "vibration": { "name": "Vibration" },
       "auto_shutoff_enabled": { "name": "Auto shutoff" },
-      "fahrenheit_display": { "name": "Fahrenheit display" }
+      "fahrenheit_display": { "name": "Fahrenheit display" },
+      "eco_charge": { "name": "Eco charging" },
+      "eco_voltage": { "name": "Eco voltage" }
     },
     "button": {
       "workflow_full_session": { "name": "Full session" },
