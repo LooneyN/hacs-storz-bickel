@@ -6,11 +6,13 @@ with a notification whose first byte echoes the command. Status, extended data
 (lifetime counters), and device identity are each separate commands.
 
 This map is reverse-engineered from the ``firsttris/reactive-volcano-app`` web
-app and is pending hardware validation in this repository.
+app, cross-checked against ``szv99/storz-bickel-ble`` and ``xythobuz/sb-py``, and
+validated on a Venty with firmware V01.11 (see the README for what was tested).
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from custom_components.storz_bickel.api import const as c
@@ -42,6 +44,18 @@ def _build_frame(
     return bytes(frame)
 
 
+def _build_interface_frame(
+    mask: int = 0, byte_values: dict[int, int] | None = None
+) -> bytes:
+    """Build the shorter interface-settings frame (brightness, vibration)."""
+    frame = bytearray(c.VENTY_INTERFACE_FRAME_LEN)
+    frame[0] = c.VENTY_CMD_INTERFACE
+    frame[1] = mask
+    for index, value in (byte_values or {}).items():
+        frame[index] = value & 0xFF
+    return bytes(frame)
+
+
 class VentyVeazyDevice(SBDevice):
     """Shared adapter for the Venty and Veazy portable vaporizers."""
 
@@ -52,6 +66,11 @@ class VentyVeazyDevice(SBDevice):
         battery=True,
         heater_runtime=True,
         temperature_unit_display=True,
+        superboost_temperature=True,
+        heater_mode=True,
+        charger=True,
+        setpoint_reached=True,
+        eco_mode=True,
     )
     temp_min = c.PORTABLE_TEMP_MIN
     temp_max = c.PORTABLE_TEMP_MAX
@@ -86,31 +105,60 @@ class VentyVeazyDevice(SBDevice):
             self._parse_extended(data)
         elif command == c.VENTY_CMD_DEVICE_DATA:
             self._parse_device_data(data)
+        elif command == c.VENTY_CMD_INTERFACE:
+            self._parse_interface(data)
         else:
             return
         self._fire_callbacks()
 
     def _parse_status(self, data: bytearray) -> None:
-        """Parse the main status frame (target temp, battery, heater mode, flags)."""
+        """Parse the main status frame (temperatures, battery, heater mode, flags)."""
         if len(data) < c.VENTY_STATUS_MIN_LEN:
             return
+        current_raw = int.from_bytes(
+            data[c.VENTY_STATUS_CURRENT_TEMP_LO : c.VENTY_STATUS_CURRENT_TEMP_LO + 2],
+            byteorder="little",
+        )
+        # Some firmwares (e.g. Venty V01.11) never report a live reading.
+        self._state.current_temperature = (
+            None
+            if current_raw == c.VENTY_CURRENT_TEMP_UNAVAILABLE
+            else round(current_raw / c.TEMP_SCALE, 1)
+        )
         target_raw = int.from_bytes(
             data[c.VENTY_STATUS_TARGET_TEMP_LO : c.VENTY_STATUS_TARGET_TEMP_LO + 2],
             byteorder="little",
         )
         self._state.target_temperature = round(target_raw / c.TEMP_SCALE)
         self._state.boost_temperature = data[c.VENTY_STATUS_BOOST_TEMP]
+        self._state.superboost_temperature = data[c.VENTY_STATUS_SUPERBOOST_TEMP]
         self._state.battery_level = data[c.VENTY_STATUS_BATTERY]
         auto_off_seconds = int.from_bytes(
             data[c.VENTY_STATUS_AUTO_OFF_LO : c.VENTY_STATUS_AUTO_OFF_LO + 2],
             byteorder="little",
         )
         self._state.auto_shutoff_minutes = auto_off_seconds // 60
-        self._state.heater_on = data[c.VENTY_STATUS_HEATER_MODE] > c.VENTY_HEATER_MODE_OFF
+        mode = data[c.VENTY_STATUS_HEATER_MODE]
+        self._state.heater_on = mode > c.VENTY_HEATER_MODE_OFF
+        self._state.heater_mode = (
+            c.VENTY_HEATER_MODES[mode] if mode < len(c.VENTY_HEATER_MODES) else None
+        )
+        self._state.charging = data[c.VENTY_STATUS_CHARGER] > 0
         settings = data[c.VENTY_STATUS_SETTINGS]
         self._state.fahrenheit = bool(settings & c.VENTY_SETTING_UNIT_FAHRENHEIT)
-        self._state.vibration = bool(settings & c.VENTY_SETTING_VIBRATION)
+        self._state.setpoint_reached = bool(settings & c.VENTY_SETTING_SETPOINT_REACHED)
+        self._state.eco_charge = bool(settings & c.VENTY_SETTING_ECO_CHARGE)
+        self._state.eco_voltage = bool(settings & c.VENTY_SETTING_ECO_VOLTAGE)
         self._state.auto_shutoff_enabled = auto_off_seconds > 0
+
+    def _parse_interface(self, data: bytearray) -> None:
+        """Parse the interface-settings frame (display brightness, vibration)."""
+        if len(data) <= c.VENTY_INTERFACE_VIBRATION:
+            return
+        brightness = data[c.VENTY_INTERFACE_BRIGHTNESS]
+        if c.VENTY_BRIGHTNESS_MIN <= brightness <= c.VENTY_BRIGHTNESS_MAX:
+            self._state.display_brightness_level = brightness
+        self._state.vibration = bool(data[c.VENTY_INTERFACE_VIBRATION])
 
     def _parse_extended(self, data: bytearray) -> None:
         """Parse the extended-data frame (lifetime heater runtime + charge time)."""
@@ -137,6 +185,7 @@ class VentyVeazyDevice(SBDevice):
     async def async_poll(self) -> SBDeviceState:
         """Request the status frame and, periodically, the lifetime counters."""
         await self._request(c.VENTY_CMD_STATUS)
+        await self._write(c.VENTY_UUID_CONTROL, _build_interface_frame(), response=False)
         if self._poll_count % _EXTENDED_REFRESH_EVERY == 0:
             await self._request(c.VENTY_CMD_EXTENDED_DATA)
         self._poll_count += 1
@@ -205,30 +254,88 @@ class VentyVeazyDevice(SBDevice):
         self._fire_callbacks()
 
     async def async_set_vibration(self, *, on: bool) -> None:
-        """Toggle the vibration settings bit (best-effort)."""
-        bit = c.VENTY_SETTING_VIBRATION if on else 0
+        """Toggle vibration feedback via the interface-settings command."""
         await self._write(
             c.VENTY_UUID_CONTROL,
-            _build_frame(
-                c.VENTY_CMD_STATUS,
-                c.VENTY_WRITE_SETTINGS,
-                {c.VENTY_STATUS_SETTINGS: bit, 15: c.VENTY_SETTING_VIBRATION},
+            _build_interface_frame(
+                c.VENTY_INTERFACE_WRITE_VIBRATION,
+                {c.VENTY_INTERFACE_VIBRATION: 1 if on else 0},
             ),
         )
         self._state.vibration = on
         self._fire_callbacks()
 
-    async def async_set_fahrenheit(self, *, on: bool) -> None:
-        """Toggle the Fahrenheit-display settings bit (best-effort)."""
-        bit = c.VENTY_SETTING_UNIT_FAHRENHEIT if on else 0
+    async def async_set_display_brightness_level(self, level: int) -> None:
+        """Set the display brightness level (1-9) via the interface command."""
+        value = int(self._clamp(level, c.VENTY_BRIGHTNESS_MIN, c.VENTY_BRIGHTNESS_MAX))
+        await self._write(
+            c.VENTY_UUID_CONTROL,
+            _build_interface_frame(
+                c.VENTY_INTERFACE_WRITE_BRIGHTNESS,
+                {c.VENTY_INTERFACE_BRIGHTNESS: value},
+            ),
+        )
+        self._state.display_brightness_level = value
+        self._fire_callbacks()
+
+    async def async_set_superboost_temperature(self, celsius: float) -> None:
+        """Write the superboost offset (single byte, added on top of boost)."""
+        value = int(self._clamp(celsius, 0, 30))
+        await self._write(
+            c.VENTY_UUID_CONTROL,
+            _build_frame(
+                c.VENTY_CMD_STATUS,
+                c.VENTY_WRITE_SET_SUPERBOOST,
+                {c.VENTY_STATUS_SUPERBOOST_TEMP: value},
+            ),
+        )
+        self._state.superboost_temperature = value
+        self._fire_callbacks()
+
+    async def async_set_heater_mode(self, mode: str) -> None:
+        """Set the heater mode: off, normal, boost or superboost."""
+        value = c.VENTY_HEATER_MODES.index(mode)
+        await self._write(
+            c.VENTY_UUID_CONTROL,
+            _build_frame(
+                c.VENTY_CMD_STATUS,
+                c.VENTY_WRITE_HEATER,
+                {c.VENTY_STATUS_HEATER_MODE: value},
+            ),
+        )
+        self._state.heater_mode = mode
+        self._state.heater_on = value > c.VENTY_HEATER_MODE_OFF
+        self._fire_callbacks()
+
+    async def _write_setting_bit(self, bit: int, *, on: bool) -> None:
+        """Change one settings-byte flag; byte 15 masks which bits the write touches."""
         await self._write(
             c.VENTY_UUID_CONTROL,
             _build_frame(
                 c.VENTY_CMD_STATUS,
                 c.VENTY_WRITE_SETTINGS,
-                {c.VENTY_STATUS_SETTINGS: bit, 15: c.VENTY_SETTING_UNIT_FAHRENHEIT},
+                {
+                    c.VENTY_STATUS_SETTINGS: bit if on else 0,
+                    c.VENTY_STATUS_SETTINGS_MASK: bit,
+                },
             ),
         )
+
+    async def async_set_eco_charge(self, *, on: bool) -> None:
+        """Toggle the battery-friendly eco charging mode."""
+        await self._write_setting_bit(c.VENTY_SETTING_ECO_CHARGE, on=on)
+        self._state.eco_charge = on
+        self._fire_callbacks()
+
+    async def async_set_eco_voltage(self, *, on: bool) -> None:
+        """Toggle the eco voltage mode (reduced charge-end voltage)."""
+        await self._write_setting_bit(c.VENTY_SETTING_ECO_VOLTAGE, on=on)
+        self._state.eco_voltage = on
+        self._fire_callbacks()
+
+    async def async_set_fahrenheit(self, *, on: bool) -> None:
+        """Toggle the Fahrenheit-display settings bit."""
+        await self._write_setting_bit(c.VENTY_SETTING_UNIT_FAHRENHEIT, on=on)
         self._state.fahrenheit = on
         self._fire_callbacks()
 
@@ -237,6 +344,8 @@ class VentyDevice(VentyVeazyDevice):
     """Adapter for the Storz & Bickel Venty."""
 
     device_type = DeviceType.VENTY
+    # Only the Venty has the 9-level display brightness setting.
+    capabilities = replace(VentyVeazyDevice.capabilities, display_brightness_level=True)
 
 
 class VeazyDevice(VentyVeazyDevice):
