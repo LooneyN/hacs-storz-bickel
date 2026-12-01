@@ -64,7 +64,7 @@ class StorzBickelClimate(StorzBickelEntity, ClimateEntity):
             coordinator, ClimateEntityDescription(key="heater", translation_key="heater")
         )
         device = coordinator.device
-        self._attr_temperature_unit = coordinator.config_entry.options.get(
+        self._attr_native_temperature_unit = coordinator.config_entry.options.get(
             CONF_TEMPERATURE_UNIT, DEFAULT_TEMPERATURE_UNIT
         )
         self._attr_min_temp = self._to_display(device.temp_min)
@@ -73,30 +73,30 @@ class StorzBickelClimate(StorzBickelEntity, ClimateEntity):
             CONF_TEMP_STEP, DEFAULT_TEMP_STEP
         )
         self._attr_target_temperature_step = TemperatureDeltaConverter.convert(
-            temp_step, UnitOfTemperature.CELSIUS, self._attr_temperature_unit
+            temp_step, UnitOfTemperature.CELSIUS, self._attr_native_temperature_unit
         )
 
     def _to_display(self, celsius: float) -> float:
         """Convert an absolute Celsius value to the entity's display unit."""
         return TemperatureConverter.convert(
-            celsius, UnitOfTemperature.CELSIUS, self._attr_temperature_unit
+            celsius, UnitOfTemperature.CELSIUS, self._attr_native_temperature_unit
         )
 
     def _to_celsius(self, value: float) -> float:
         """Convert an absolute value in the entity's display unit to Celsius."""
         return TemperatureConverter.convert(
-            value, self._attr_temperature_unit, UnitOfTemperature.CELSIUS
+            value, self._attr_native_temperature_unit, UnitOfTemperature.CELSIUS
         )
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Return the current chamber temperature."""
         if self.data.current_temperature is None:
             return None
         return self._to_display(self.data.current_temperature)
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the heater setpoint."""
         if self.data.target_temperature is None:
             return None
