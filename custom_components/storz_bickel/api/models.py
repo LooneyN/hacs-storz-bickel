@@ -44,6 +44,13 @@ class DeviceCapabilities:
     hours_of_operation: bool = False
     heater_runtime: bool = False
     temperature_unit_display: bool = False
+    # Venty / Veazy extras (status frame + interface settings command).
+    superboost_temperature: bool = False
+    heater_mode: bool = False
+    charger: bool = False
+    setpoint_reached: bool = False
+    eco_mode: bool = False
+    display_brightness_level: bool = False
 
 
 @dataclass(slots=True)
@@ -66,9 +73,16 @@ class SBDeviceState:
     auto_shutoff_enabled: bool | None = None
     auto_shutoff_minutes: int | None = None
     fahrenheit: bool | None = None
+    superboost_temperature: float | None = None
+    heater_mode: str | None = None
+    eco_charge: bool | None = None
+    eco_voltage: bool | None = None
+    display_brightness_level: int | None = None
 
     # Telemetry
     battery_level: int | None = None
+    charging: bool | None = None
+    setpoint_reached: bool | None = None
     hours_of_operation: int | None = None
     minutes_of_operation: int | None = None
     heater_runtime_minutes: int | None = None
