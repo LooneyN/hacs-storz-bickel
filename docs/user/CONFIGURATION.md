@@ -30,12 +30,19 @@ that model.
 | `switch` — Vibration | ✓ | ✓ | ✓ | — |
 | `switch` — Auto shutoff (on/off toggle) | ✓ | — | — | — |
 | `number` — Display brightness (0–100 %) | ✓ | — | — | ✓ |
+| `number` — Display brightness (levels 1–9) | — | ✓ | — | — |
 | `number` — Auto shutoff timer (0–720 min) | ✓ | ✓ | ✓ | ✓ |
 | `number` — Boost temperature (0–30 °C) | — | ✓ | ✓ | ✓ |
+| `number` — Superboost temperature (0–30 °C) | — | ✓ | ✓ | — |
+| `select` — Heater mode (off / normal / boost / superboost) | — | ✓ | ✓ | — |
+| `switch` — Eco charging | — | ✓ | ✓ | — |
+| `switch` — Eco voltage | — | ✓ | ✓ | — |
 | `binary_sensor` — Heating | ✓ | ✓ | ✓ | ✓ |
 | `binary_sensor` — Pump | ✓ | — | — | — |
+| `binary_sensor` — Charging | — | ✓ | ✓ | — |
+| `binary_sensor` — Temperature reached | — | ✓ | ✓ | — |
 | `binary_sensor` — Connection (diagnostic) | ✓ | ✓ | ✓ | ✓ |
-| `sensor` — Temperature | ✓ | ✓ | ✓ | ✓ |
+| `sensor` — Temperature § | ✓ | ✓ | ✓ | ✓ |
 | `sensor` — Battery | — | ✓ | ✓ | ✓ |
 | `sensor` — Total runtime | ✓ | — | — | ✓ |
 | `sensor` — Hours of operation † | ✓ | — | — | ✓ |
@@ -47,6 +54,7 @@ that model.
 | `sensor` — Bluetooth firmware version † | ✓ | ✓ | ✓ | ✓ |
 
 † **Diagnostic, disabled by default.** Enable from the device page if you want it (see below).
+§ Unavailable while the device sends no live reading — the Venty with firmware V01.11 never does.
 ‡ The serial-number sensor exists on the Crafty but stays empty — the Crafty does not expose a
 serial over BLE.
 
@@ -82,7 +90,8 @@ do not affect the integration.
   for them, e.g. `climate.set_temperature`).
 - **One device per physical unit.** Each vaporizer is a single config entry keyed on its Bluetooth
   address; there is nothing to configure for "multiple instances" beyond adding each device.
-- **Reverse-engineered models.** Venty, Veazy, and Crafty support is community-contributed and
-  pending broader hardware validation; some values may be missing or imprecise on those models.
+- **Reverse-engineered models.** Veazy and Crafty support is community-contributed and pending
+  broader hardware validation; some values may be missing or imprecise on those models. The Venty
+  has been tested on firmware V01.11 (see the README for details).
 
 See [EXAMPLES.md](EXAMPLES.md) for automations and dashboard cards built on these entities.
