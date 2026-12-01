@@ -74,6 +74,16 @@ VENTY_CMD_EXTENDED_DATA: Final = (
     0x04  # -> heater runtime + battery charging time (uint24 each)
 )
 VENTY_CMD_DEVICE_DATA: Final = 0x05  # -> serial number
+# Interface settings: [2] display brightness 1-9, [5] vibration, [6] boost timeout.
+VENTY_CMD_INTERFACE: Final = 0x06
+VENTY_INTERFACE_FRAME_LEN: Final = 7
+VENTY_INTERFACE_BRIGHTNESS: Final = 2
+VENTY_INTERFACE_VIBRATION: Final = 5
+# Interface write masks (byte 1 of a VENTY_CMD_INTERFACE frame).
+VENTY_INTERFACE_WRITE_BRIGHTNESS: Final = 1 << 0
+VENTY_INTERFACE_WRITE_VIBRATION: Final = 1 << 3
+VENTY_BRIGHTNESS_MIN: Final = 1
+VENTY_BRIGHTNESS_MAX: Final = 9
 
 # Write masks (byte 1 of the frame) selecting which fields the write updates.
 VENTY_WRITE_SET_TEMPERATURE: Final = 1 << 1
@@ -84,6 +94,8 @@ VENTY_WRITE_HEATER: Final = 1 << 5
 VENTY_WRITE_SETTINGS: Final = 1 << 7
 
 # Status-frame byte offsets (notification payload for VENTY_CMD_STATUS).
+VENTY_STATUS_CURRENT_TEMP_LO: Final = 2  # uint16 LE across bytes 2-3, tenths
+VENTY_CURRENT_TEMP_UNAVAILABLE: Final = 0x8000  # firmware without a live reading
 VENTY_STATUS_TARGET_TEMP_LO: Final = 4  # uint16 LE across bytes 4-5, tenths of a degree
 VENTY_STATUS_BOOST_TEMP: Final = 6
 VENTY_STATUS_SUPERBOOST_TEMP: Final = 7
@@ -92,16 +104,25 @@ VENTY_STATUS_AUTO_OFF_LO: Final = 9  # uint16 LE across bytes 9-10, seconds
 VENTY_STATUS_HEATER_MODE: Final = 11  # 0=off, 1=normal, 2=boost, 3=superboost
 VENTY_STATUS_CHARGER: Final = 13  # >0 = charging
 VENTY_STATUS_SETTINGS: Final = 14
+VENTY_STATUS_SETTINGS_MASK: Final = 15  # in writes: which settings bits to change
 VENTY_STATUS_MIN_LEN: Final = 15
 
 # Settings byte (offset 14) bit flags.
 VENTY_SETTING_UNIT_FAHRENHEIT: Final = 0x01
 VENTY_SETTING_SETPOINT_REACHED: Final = 0x02
-VENTY_SETTING_VIBRATION: Final = 0x40
+VENTY_SETTING_ECO_CHARGE: Final = 0x08
+VENTY_SETTING_ECO_VOLTAGE: Final = 0x20
+# Bit 6 is the boost visualization flag, not vibration: vibration lives in the
+# interface settings command (VENTY_CMD_INTERFACE byte 5).
+VENTY_SETTING_BOOST_VISUALIZATION: Final = 0x40
 
 # Heater-mode values written to byte 11.
 VENTY_HEATER_MODE_OFF: Final = 0
 VENTY_HEATER_MODE_NORMAL: Final = 1
+VENTY_HEATER_MODE_BOOST: Final = 2
+VENTY_HEATER_MODE_SUPERBOOST: Final = 3
+# Heater-mode option keys (select entity) in byte-value order.
+VENTY_HEATER_MODES: Final = ("off", "normal", "boost", "superboost")
 
 # Extended-data frame (VENTY_CMD_EXTENDED_DATA) uint24 LE fields.
 VENTY_EXT_HEATER_RUNTIME_OFF: Final = 1  # bytes 1-3
