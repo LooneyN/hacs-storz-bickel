@@ -1,4 +1,4 @@
-"""Binary sensor platform for Storz & Bickel state (heater, pump, connectivity)."""
+"""Binary sensor platform for Storz & Bickel state (heater, pump, charging, ...)."""
 
 from __future__ import annotations
 
@@ -51,6 +51,20 @@ BINARY_SENSORS: tuple[StorzBickelBinarySensorEntityDescription, ...] = (
         capability="pump",
         device_class=BinarySensorDeviceClass.RUNNING,
         is_on_fn=lambda state: state.pump_on,
+    ),
+    StorzBickelBinarySensorEntityDescription(
+        key="charging",
+        translation_key="charging",
+        capability="charger",
+        device_class=BinarySensorDeviceClass.BATTERY_CHARGING,
+        is_on_fn=lambda state: state.charging,
+    ),
+    StorzBickelBinarySensorEntityDescription(
+        key="setpoint_reached",
+        translation_key="setpoint_reached",
+        capability="setpoint_reached",
+        icon="mdi:thermometer-check",
+        is_on_fn=lambda state: state.setpoint_reached,
     ),
 )
 
