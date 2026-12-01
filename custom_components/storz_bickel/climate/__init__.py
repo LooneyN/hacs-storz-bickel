@@ -10,7 +10,12 @@ from homeassistant.components.climate import (
     ClimateEntityFeature,
     HVACMode,
 )
-from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
+from homeassistant.const import (
+    ATTR_TEMPERATURE,
+    MAJOR_VERSION,
+    MINOR_VERSION,
+    UnitOfTemperature,
+)
 from homeassistant.util.unit_conversion import (
     TemperatureConverter,
     TemperatureDeltaConverter,
@@ -35,6 +40,11 @@ if TYPE_CHECKING:
     from custom_components.storz_bickel.data import StorzBickelConfigEntry
 
 PARALLEL_UPDATES = _PARALLEL_UPDATES
+
+# Home Assistant 2026.11 renamed the climate temperature API with a ``native_``
+# prefix and logs a deprecation warning for the old names (removed in 2027.11).
+# Older cores only know the old names, so pick the matching API at import time.
+_NATIVE_TEMPERATURE_API = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 11)
 
 
 async def async_setup_entry(
@@ -64,29 +74,31 @@ class StorzBickelClimate(StorzBickelEntity, ClimateEntity):
             coordinator, ClimateEntityDescription(key="heater", translation_key="heater")
         )
         device = coordinator.device
-        self._attr_native_temperature_unit = coordinator.config_entry.options.get(
+        self._unit: str = coordinator.config_entry.options.get(
             CONF_TEMPERATURE_UNIT, DEFAULT_TEMPERATURE_UNIT
         )
+        if _NATIVE_TEMPERATURE_API:
+            self._attr_native_temperature_unit = self._unit
+        else:
+            self._attr_temperature_unit = self._unit
         self._attr_min_temp = self._to_display(device.temp_min)
         self._attr_max_temp = self._to_display(device.temp_max)
         temp_step = coordinator.config_entry.options.get(
             CONF_TEMP_STEP, DEFAULT_TEMP_STEP
         )
         self._attr_target_temperature_step = TemperatureDeltaConverter.convert(
-            temp_step, UnitOfTemperature.CELSIUS, self._attr_native_temperature_unit
+            temp_step, UnitOfTemperature.CELSIUS, self._unit
         )
 
     def _to_display(self, celsius: float) -> float:
         """Convert an absolute Celsius value to the entity's display unit."""
         return TemperatureConverter.convert(
-            celsius, UnitOfTemperature.CELSIUS, self._attr_native_temperature_unit
+            celsius, UnitOfTemperature.CELSIUS, self._unit
         )
 
     def _to_celsius(self, value: float) -> float:
         """Convert an absolute value in the entity's display unit to Celsius."""
-        return TemperatureConverter.convert(
-            value, self._attr_native_temperature_unit, UnitOfTemperature.CELSIUS
-        )
+        return TemperatureConverter.convert(value, self._unit, UnitOfTemperature.CELSIUS)
 
     @property
     def native_current_temperature(self) -> float | None:
@@ -101,6 +113,11 @@ class StorzBickelClimate(StorzBickelEntity, ClimateEntity):
         if self.data.target_temperature is None:
             return None
         return self._to_display(self.data.target_temperature)
+
+    if not _NATIVE_TEMPERATURE_API:
+        # Pre-2026.11 cores read the un-prefixed names.
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def hvac_mode(self) -> HVACMode | None:
