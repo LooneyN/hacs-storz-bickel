@@ -1,7 +1,12 @@
 # Storz & Bickel for Home Assistant
 
-[![CI](https://github.com/nredd/hacs-storz-bickel/actions/workflows/ci.yml/badge.svg)](https://github.com/nredd/hacs-storz-bickel/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/nredd/hacs-storz-bickel/graph/badge.svg)](https://codecov.io/gh/nredd/hacs-storz-bickel)
+> [!NOTE]
+> **This is a fork of [nredd/hacs-storz-bickel](https://github.com/nredd/hacs-storz-bickel)**,
+> maintained by [@LooneyN](https://github.com/LooneyN). It focuses on the **Venty**: devices that
+> advertise as `S&B VY…` are detected ([upstream PR #43](https://github.com/nredd/hacs-storz-bickel/pull/43)),
+> and it adds Venty features the original doesn't have yet — see
+> [What this fork adds](#what-this-fork-adds). Please report issues with this fork
+> [here](https://github.com/LooneyN/hacs-storz-bickel/issues).
 
 A fully native Home Assistant integration for **Storz & Bickel Bluetooth vaporizers** —
 control and monitor your device directly from Home Assistant over Bluetooth Low Energy.
@@ -9,21 +14,25 @@ No cloud, no companion app: 100% local.
 
 Supported devices:
 
-- **Volcano Hybrid** — fully validated against hardware
-- **Venty**, **Veazy**, **Crafty / Crafty+** — community/reverse-engineered support, pending
-  broader hardware validation
+- **Volcano Hybrid** — fully validated against hardware (upstream)
+- **Venty** — validated on a Venty with firmware V01.11 in this fork (see
+  [Tested on hardware](#tested-on-hardware))
+- **Veazy**, **Crafty / Crafty+** — community/reverse-engineered support, pending broader hardware
+  validation
 
 ## Features
 
 - **Heater** as a `climate` entity (heat/off + target temperature, live current temperature)
 - **Pump** control (Volcano only)
 - **Settings** (which appear depends on the model):
-  - Display brightness (Volcano, Crafty)
+  - Display brightness (Volcano, Crafty: 0–100 %; Venty: levels 1–9)
   - Auto-shutoff timer (all), plus an on/off toggle (Volcano)
-  - Boost temperature (Venty, Veazy, Crafty)
+  - Boost temperature (Venty, Veazy, Crafty) and superboost temperature (Venty, Veazy)
+  - Heater mode — off / normal / boost / superboost (Venty, Veazy)
+  - Eco charging and eco voltage (Venty, Veazy)
   - Vibration (Volcano, Venty, Veazy)
 - **Telemetry & metadata** (device dependent): chamber temperature, battery level and charge time,
-  total/heater runtime, hours/minutes of operation, serial number, firmware and Bluetooth firmware
+  charging and "temperature reached" state (Venty, Veazy), total/heater runtime, hours/minutes of operation, serial number, firmware and Bluetooth firmware
   versions
 - **Live state** via Bluetooth notifications (heating / pump), with automatic reconnect
 - Local push — works great on a Raspberry Pi 5's built-in Bluetooth or via an ESPHome Bluetooth proxy
@@ -31,6 +40,39 @@ Supported devices:
 
 See [`docs/user/`](docs/user/GETTING_STARTED.md) for setup, the full per-model entity table, and
 automation/dashboard examples.
+
+## What this fork adds
+
+Compared to the original integration (v1.0.1):
+
+| Change | Entity |
+| --- | --- |
+| Detects Venty units that advertise as `S&B VY…` (discovery and manual setup) | — |
+| Charger connected | `binary_sensor` — Charging |
+| Target temperature reached | `binary_sensor` — Temperature reached |
+| Superboost offset (0–30 °C, on top of boost) | `number` — Superboost temperature |
+| Heater mode off / normal / boost / superboost | `select` — Heater mode |
+| Battery-friendly charging modes | `switch` — Eco charging, Eco voltage |
+| Display brightness, levels 1–9 (Venty only) | `number` — Display brightness |
+| **Fix:** vibration now uses the Venty's interface-settings command; the old status bit it toggled is the boost-visualization flag | `switch` — Vibration |
+| The temperature sensor is _unavailable_ instead of a permanent _unknown_ when the firmware sends no live reading (Venty V01.11 never does) | `sensor` — Temperature |
+| Climate entity uses the `native_` temperature API on Home Assistant 2026.11+ (no deprecation warnings) and keeps working on older versions | `climate` |
+
+### Tested on hardware
+
+On a Venty with firmware V01.11, Home Assistant 2026.11:
+
+- **Read:** charging, temperature reached, heater mode (including switching to boost/superboost on
+  the device itself), superboost temperature, display brightness, eco settings, vibration.
+- **Write, confirmed by reading back from the device:** display brightness, superboost temperature,
+  eco charging, vibration.
+- **Not yet confirmed on hardware:** writing the heater mode and eco voltage (same command and
+  encoding as the tested writes), the charging sensor switching on, and auto-discovery via the
+  `S&B VY*` Bluetooth matcher. Reports welcome.
+
+The Venty's protocol is reverse-engineered: the new fields follow
+[`szv99/storz-bickel-ble`](https://github.com/szv99/storz-bickel-ble) and
+[`xythobuz/sb-py`](https://git.xythobuz.de/thomas/sb-py) and were checked on the device above.
 
 ## Requirements
 
@@ -46,9 +88,16 @@ automation/dashboard examples.
 
 ### HACS (recommended)
 
-1. Add this repository as a custom repository in HACS (category: _Integration_).
+1. Add `https://github.com/LooneyN/hacs-storz-bickel` as a custom repository in HACS / the
+   Marketplace (category: _Integration_).
 2. Install **Storz & Bickel**.
 3. Restart Home Assistant.
+
+> **Switching from the original?** Both repositories install into the same `storz_bickel` folder,
+> and the Marketplace only lets one of them own it. Delete the Storz & Bickel device under
+> **Settings → Devices & services**, uninstall `nredd/hacs-storz-bickel`, install this fork,
+> restart, and add the device again. Home Assistant restores the previous entity IDs, so dashboards
+> and automations keep working.
 
 ### Manual
 
@@ -121,5 +170,13 @@ The Volcano Hybrid BLE implementation is adapted from the MIT-licensed
 multi-device GATT protocol details were referenced from
 [`firsttris/reactive-volcano-app`](https://github.com/firsttris/reactive-volcano-app). See
 [`NOTICE`](NOTICE) for details.
+
+This fork's additional Venty protocol details (superboost, heater modes, charger, eco flags,
+interface settings) were cross-checked against
+[`szv99/storz-bickel-ble`](https://github.com/szv99/storz-bickel-ble) (MIT) and
+[`xythobuz/sb-py`](https://git.xythobuz.de/thomas/sb-py); no code was copied from either.
+
+Original integration by [Nicholas Redd (@nredd)](https://github.com/nredd); fork maintained by
+[@LooneyN](https://github.com/LooneyN).
 
 This project is not affiliated with or endorsed by Storz & Bickel GmbH.
