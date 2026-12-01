@@ -88,6 +88,24 @@ SWITCHES: tuple[StorzBickelSwitchEntityDescription, ...] = (
         is_on_fn=lambda state: state.fahrenheit,
         set_fn=lambda device, on: device.async_set_fahrenheit(on=on),
     ),
+    StorzBickelSwitchEntityDescription(
+        key="eco_charge",
+        translation_key="eco_charge",
+        capability="eco_mode",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:battery-heart-variant",
+        is_on_fn=lambda state: state.eco_charge,
+        set_fn=lambda device, on: device.async_set_eco_charge(on=on),
+    ),
+    StorzBickelSwitchEntityDescription(
+        key="eco_voltage",
+        translation_key="eco_voltage",
+        capability="eco_mode",
+        entity_category=EntityCategory.CONFIG,
+        icon="mdi:battery-arrow-down-outline",
+        is_on_fn=lambda state: state.eco_voltage,
+        set_fn=lambda device, on: device.async_set_eco_voltage(on=on),
+    ),
 )
 
 
