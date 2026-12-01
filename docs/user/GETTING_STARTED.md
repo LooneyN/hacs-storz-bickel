@@ -24,7 +24,7 @@ host, port, or API key.
 | Device | Status |
 | --- | --- |
 | **Volcano Hybrid** | Fully validated against hardware |
-| **Venty** | Community / reverse-engineered, pending broader validation |
+| **Venty** | Tested on firmware V01.11 (reverse-engineered protocol) |
 | **Veazy** | Community / reverse-engineered, pending broader validation |
 | **Crafty / Crafty+** | Community / reverse-engineered, pending broader validation |
 
