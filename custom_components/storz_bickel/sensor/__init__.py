@@ -38,6 +38,9 @@ class StorzBickelSensorEntityDescription(SensorEntityDescription):
 
     value_fn: Callable[[SBDeviceState], float | int | str | None]
     capability: str | None = None
+    # Mark the entity unavailable while the device reports no value (instead of
+    # a permanent "unknown"), e.g. Venty firmware without a live temperature.
+    unavailable_without_value: bool = False
 
 
 SENSORS: tuple[StorzBickelSensorEntityDescription, ...] = (
@@ -49,6 +52,7 @@ SENSORS: tuple[StorzBickelSensorEntityDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         suggested_display_precision=1,
         value_fn=lambda state: state.current_temperature,
+        unavailable_without_value=True,
     ),
     StorzBickelSensorEntityDescription(
         key="battery",
@@ -156,3 +160,12 @@ class StorzBickelSensor(StorzBickelEntity, SensorEntity):
     def native_value(self) -> float | int | str | None:
         """Return the current sensor value."""
         return self.entity_description.value_fn(self.data)
+
+    @property
+    def available(self) -> bool:
+        """Return availability, optionally requiring a reported value."""
+        if not super().available:
+            return False
+        if self.entity_description.unavailable_without_value:
+            return self.entity_description.value_fn(self.data) is not None
+        return True
