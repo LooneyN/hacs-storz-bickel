@@ -1,47 +1,32 @@
 ---
 name: "Feature request"
-description: "Suggest an idea for this custom integration"
-labels: ["Feature request"]
+description: "Suggest a new feature or an improvement"
+labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Before you open a new feature request, search through the existing feature requests to see if others have had the same idea.
-  - type: checkboxes
+      value: |
+        Please check the [open issues](https://github.com/LooneyN/hacs-storz-bickel/issues) first, maybe someone already suggested it.
+  - type: dropdown
     attributes:
-      label: Checklist
+      label: "Device"
       options:
-        - label: I have filled out the template to the best of my ability.
-          required: true
-        - label: This only contains 1 feature request (if you have multiple feature requests, open one feature request for each feature request).
-          required: true
-        - label: This issue is not a duplicate feature request of [previous feature requests](https://github.com/nredd/hacs-storz-bickel/issues?q=is%3Aissue+label%3A%22Feature+Request%22+).
-          required: true
-
-  - type: textarea
-    attributes:
-      label: "Is your feature request related to a problem? Please describe."
-      description: "A clear and concise description of what the problem is."
-      placeholder: "I'm always frustrated when [...]"
+        - Venty
+        - Veazy
+        - Volcano Hybrid
+        - Crafty / Crafty+
+        - All devices
     validations:
       required: true
-
   - type: textarea
     attributes:
-      label: "Describe the solution you'd like"
-      description: "A clear and concise description of what you want to happen."
+      label: "What would you like?"
+      description: "Describe the feature and what you would use it for."
     validations:
       required: true
-
   - type: textarea
     attributes:
-      label: "Describe alternatives you've considered"
-      description: "A clear and concise description of any alternative solutions or features you've considered."
+      label: "Anything else?"
+      description: "For example: does the official Storz & Bickel app already offer this? Screenshots are welcome."
     validations:
-      required: true
-
-  - type: textarea
-    attributes:
-      label: "Additional context"
-      description: "Add any other context or screenshots about the feature request here."
-    validations:
-      required: true
+      required: false
